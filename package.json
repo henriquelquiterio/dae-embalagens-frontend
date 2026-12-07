@@ -10,8 +10,10 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
+    "chart.js": "^4.6.3",
     "nuxt": "^4.6.4",
     "vue": "^3.5.45",
+    "vue-chartjs": "^5.3.7",
     "vue-router": "^5.4.0"
   }
 }
