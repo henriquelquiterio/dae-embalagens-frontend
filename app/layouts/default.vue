@@ -1,13 +1,20 @@
 <script setup>
-import { useAuthStore } from "~/stores/auth-store.js";
+import { useAuthStore } from '~/stores/auth-store.js'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const { token, user } = storeToRefs(authStore)
+const {
+  user,
+  isAuthenticated,
+  isClient,
+  isManager,
+  isLogisticsOperator,
+} = storeToRefs(authStore)
 
-function logout() {
+async function logout() {
   authStore.logout()
-  router.push('/auth/login')
+  await router.push('/auth/login')
 }
 </script>
 
@@ -15,16 +22,38 @@ function logout() {
   <div>
     <nav>
       <nuxt-link to="/">Início</nuxt-link>
-      <template v-if="!token">
+      | <nuxt-link to="/sensors/simulate">Simulador Sensores</nuxt-link>
+
+      <template v-if="!isAuthenticated">
         | <nuxt-link to="/auth/login">Login</nuxt-link>
       </template>
+
       <template v-else>
-        <!-- Links específicos dos recursos das embalagens entram aqui -->
-        | <span v-if="user">Olá, {{ user.name }} ({{ user.role }})</span>
+        <template v-if="isLogisticsOperator">
+          | <nuxt-link to="/orders/create">Criar Encomenda</nuxt-link>
+        </template>
+
+        <template v-if="isManager || isClient">
+          | <nuxt-link to="/orders">{{ isClient ? 'Minhas Encomendas' : 'Encomendas' }}</nuxt-link>
+        </template>
+
+        <template v-if="isManager">
+          | <nuxt-link to="/sensors">Sensores</nuxt-link>
+        </template>
+
+        | <span v-if="user">
+            Olá, {{ user.name }} ({{ user.role }}<template v-if="user.clientId"> #{{ user.clientId }}</template>)
+          </span>
         | <a href="#" @click.prevent="logout">Logout</a>
       </template>
     </nav>
-    <hr>
+
+    <hr />
+
+    <p v-if="route.query.denied === '1'" role="alert" style="color: #b91c1c;">
+      Não tens permissão para aceder à página solicitada.
+    </p>
+
     <div>
       <slot />
     </div>

@@ -1,7 +1,8 @@
 <template>
   <div>
     <h2>Adicionar Volumes à Encomenda #{{ orderId }} (EP06)</h2>
-    <nuxt-link :to="`/orders/${orderId}`">Voltar aos Detalhes da Encomenda</nuxt-link>
+    <nuxt-link v-if="isManager || isClient" :to="`/orders/${orderId}`">Voltar aos Detalhes da Encomenda</nuxt-link>
+    <nuxt-link v-else-if="isLogisticsOperator" to="/orders/create">Voltar a Criar Encomenda</nuxt-link>
     <hr>
 
     <form @submit.prevent="submitVolumes">
@@ -49,15 +50,15 @@
 </template>
 
 <script setup>
-import { useAuthStore } from "~/stores/auth-store.js"
+import { useAuthStore } from '~/stores/auth-store.js'
+import { useApi } from '~/composables/useApi.js'
 
 const route = useRoute()
 const orderId = route.params.orderId
-const config = useRuntimeConfig()
-const api = config.public.apiBase
 
 const authStore = useAuthStore()
-const { token } = storeToRefs(authStore)
+const { isManager, isClient, isLogisticsOperator } = storeToRefs(authStore)
+const { apiFetch } = useApi()
 
 const messages = ref([])
 
@@ -109,13 +110,8 @@ async function submitVolumes() {
   }
 
   try {
-    await $fetch(`${api}/orders/${orderId}/volumes`, {
+    await apiFetch(`/orders/${orderId}/volumes`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
-      },
       body: payload,
       onResponse({ request, response, options }) {
         messages.value.unshift({

@@ -1,105 +1,97 @@
 <template>
   <h1>Login</h1>
-  <form @submit.prevent="login">
-    <div>
-      Username: <input v-model.trim="loginFormData.username" />
-    </div>
-    <div>
-      Password: <input v-model.trim="loginFormData.password" type="password" />
-    </div>
-    <button type="submit" :disabled="isFormInvalid">LOGIN</button>
-    <button type="reset" @click="reset">RESET</button>
-  </form>
 
-  <div v-if="messages.length > 0">
-    <h3>Messages</h3>
-    <div v-for="(message, index) in messages" :key="index">
-      <pre>{{ message }}</pre>
+  <form @submit.prevent="handleLogin">
+    <div>
+      <label for="username">Username:</label>
+      <input
+          id="username"
+          v-model.trim="loginFormData.username"
+          type="text"
+          autocomplete="username"
+      />
     </div>
-  </div>
+
+    <div>
+      <label for="password">Password:</label>
+      <input
+          id="password"
+          v-model.trim="loginFormData.password"
+          type="password"
+          autocomplete="current-password"
+      />
+    </div>
+
+    <p v-if="errorMessage" role="alert" style="color: #b91c1c;">
+      {{ errorMessage }}
+    </p>
+
+    <div>
+      <button type="submit" :disabled="isFormInvalid || isLoading">
+        {{ isLoading ? 'A entrar...' : 'LOGIN' }}
+      </button>
+      <button type="reset" :disabled="isLoading" @click="reset">
+        RESET
+      </button>
+    </div>
+  </form>
 </template>
 
 <script setup>
-import { useAuthStore } from "~/stores/auth-store.js"
+import { useAuthStore } from '~/stores/auth-store.js'
+import { extractApiError } from '~/composables/useApi.js'
 
-const config = useRuntimeConfig()
-const api = config.public.apiBase
+const route = useRoute()
 const router = useRouter()
-
 const authStore = useAuthStore()
-const { token, user } = storeToRefs(authStore)
 
 const loginFormData = reactive({
-  username: null,
-  password: null,
+  username: '',
+  password: '',
 })
 
-const messages = ref([])
+const errorMessage = ref('')
+const isLoading = ref(false)
 
-const isFormInvalid = computed(() => {
-  return !loginFormData.username || !loginFormData.password
-})
+const isFormInvalid = computed(() => !loginFormData.username || !loginFormData.password)
+
+function getDefaultRoute(role) {
+  if (role === 'LogisticsOperator') {
+    return '/orders/create'
+  }
+  return '/orders'
+}
+
+function getSafeRedirect(role) {
+  const redirect = route.query.redirect
+  if (
+      typeof redirect === 'string' &&
+      redirect.startsWith('/') &&
+      !redirect.startsWith('//') &&
+      redirect !== '/auth/login'
+  ) {
+    return redirect
+  }
+  return getDefaultRoute(role)
+}
 
 function reset() {
-  authStore.logout()
-  loginFormData.username = null
-  loginFormData.password = null
-  messages.value = []
+  loginFormData.username = ''
+  loginFormData.password = ''
+  errorMessage.value = ''
 }
 
-async function login() {
-  try {
-    await $fetch(`${api}/auth/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/plain',
-      },
-      body: loginFormData,
-      onResponse({ request, response, options }) {
-        messages.value.unshift({
-          endpoint: `${options.method} ${request}`,
-          status: `${response.status} ${response.statusText}`,
-          body: response._data,
-        })
-        if (response.status === 200) {
-          token.value = response._data
-          getUserInfo()
-        }
-      },
-    })
-  } catch (e) {
-    console.error('Login request failed: ', e)
-  }
-}
+async function handleLogin() {
+  errorMessage.value = ''
+  isLoading.value = true
 
-async function getUserInfo() {
   try {
-    await $fetch(`${api}/auth/user`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${token.value}`,
-      },
-      onResponse({ request, response, options }) {
-        messages.value.unshift({
-          endpoint: `${options.method} ${request}`,
-          status: `${response.status} ${response.statusText}`,
-          body: response._data,
-        })
-        if (response.status === 200) {
-          user.value = response._data
-          if (user.value.role === 'CLIENTE' || user.value.role === 'CLIENT') {
-            router.push('/client/orders')
-          } else {
-            router.push('/orders')
-          }
-        }
-      },
-    })
-  } catch (e) {
-    console.error('User info request failed: ', e)
+    const userData = await authStore.login(loginFormData.username, loginFormData.password)
+    await router.push(getSafeRedirect(userData.role))
+  } catch (error) {
+    errorMessage.value = extractApiError(error, 'Credenciais inválidas.')
+  } finally {
+    isLoading.value = false
   }
 }
 </script>

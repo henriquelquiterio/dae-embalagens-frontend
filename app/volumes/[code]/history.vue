@@ -1,9 +1,12 @@
-
 <script setup>
 import SensorChart from '~/components/SensorChart.vue'
+import { useAuthStore } from '~/stores/auth-store.js'
+import { useApi } from '~/composables/useApi.js'
 
-const config = useRuntimeConfig()
 const route = useRoute()
+const authStore = useAuthStore()
+const { isManager } = storeToRefs(authStore)
+const { apiFetch, extractApiError } = useApi()
 
 const volumeCode = computed(() => route.params.code)
 
@@ -20,10 +23,12 @@ const {
   status: sensorsStatus,
   error: sensorsError,
   refresh: refreshSensors
-} = await useFetch(
-    () => `${config.public.apiBase}/sensors/volume/${encodeURIComponent(volumeCode.value)}`,
+} = await useAsyncData(
+    () => `volume-sensors-${volumeCode.value}`,
+    () => apiFetch(`/sensors/volume/${encodeURIComponent(volumeCode.value)}`),
     {
-      default: () => []
+      default: () => [],
+      watch: [volumeCode]
     }
 )
 
@@ -31,22 +36,14 @@ const selectedCode = ref('')
 
 // Selecionar automaticamente o primeiro sensor
 watch(sensors, (newSensors) => {
-
-  if (!newSensors?.some(sensor =>
-      sensor.id === selectedCode.value
-  )) {
+  if (!newSensors?.some(sensor => sensor.id === selectedCode.value)) {
     selectedCode.value = newSensors?.[0]?.id ?? ''
   }
+}, { immediate: true })
 
-}, {
-  immediate: true
-})
-
-const selectedSensor = computed(() => {
-  return sensors.value?.find(sensor =>
-      sensor.id === selectedCode.value
-  )
-})
+const selectedSensor = computed(() =>
+    sensors.value?.find(sensor => sensor.id === selectedCode.value)
+)
 
 // Obter as leituras do sensor selecionado
 const {
@@ -57,43 +54,24 @@ const {
 } = await useAsyncData(
     () => `volume-history-${volumeCode.value}-${selectedCode.value}`,
     async () => {
-
       if (!selectedCode.value) return []
-
-      return await $fetch(
-          `${config.public.apiBase}/sensors/${encodeURIComponent(selectedCode.value)}/readings`
-      )
-
+      return await apiFetch(`/sensors/${encodeURIComponent(selectedCode.value)}/readings`)
     },
     {
-      default: () => []
+      default: () => [],
+      watch: [volumeCode, selectedCode]
     }
 )
 
-const totalSensors = computed(() => {
-  return sensors.value?.length ?? 0
-})
-
-const activeSensors = computed(() => {
-  return sensors.value?.filter(sensor =>
-      sensor.active
-  ).length ?? 0
-})
-
-const totalReadings = computed(() => {
-  return readings.value?.length ?? 0
-})
-
-const lastReading = computed(() => {
-  return readings.value?.[0] ?? null
-})
+const totalSensors = computed(() => sensors.value?.length ?? 0)
+const activeSensors = computed(() => sensors.value?.filter(sensor => sensor.active).length ?? 0)
+const totalReadings = computed(() => readings.value?.length ?? 0)
+const lastReading = computed(() => readings.value?.[0] ?? null)
 
 function formatDate(timestamp) {
-
   if (!timestamp) return '—'
 
-  const date = timestamp.endsWith('Z') ||
-  /[+-]\d{2}:\d{2}$/.test(timestamp)
+  const date = timestamp.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(timestamp)
       ? timestamp
       : `${timestamp}Z`
 
@@ -101,7 +79,6 @@ function formatDate(timestamp) {
 }
 
 function formatReading(reading) {
-
   if (
       reading.latitude != null &&
       reading.longitude != null
@@ -113,7 +90,6 @@ function formatReading(reading) {
 }
 
 async function refreshHistory() {
-
   await refreshSensors()
 
   if (selectedCode.value) {
@@ -125,8 +101,11 @@ async function refreshHistory() {
 <template>
   <main class="container">
 
-    <NuxtLink to="/sensors" class="back-button">
+    <NuxtLink v-if="isManager" to="/sensors" class="back-button">
       ← Voltar à monitorização
+    </NuxtLink>
+    <NuxtLink v-else to="/orders" class="back-button">
+      ← Voltar às encomendas
     </NuxtLink>
 
     <header class="header">
@@ -155,7 +134,7 @@ async function refreshHistory() {
     </p>
 
     <div v-else-if="sensorsError" class="error">
-      {{ sensorsError.data?.error || sensorsError.message }}
+      {{ extractApiError(sensorsError, 'Erro ao carregar sensores do volume.') }}
     </div>
 
     <template v-else>
@@ -230,8 +209,7 @@ async function refreshHistory() {
         </p>
 
         <div v-else-if="readingsError" class="error">
-          {{ readingsError.data?.error ||
-        readingsError.message }}
+          {{ extractApiError(readingsError, 'Erro ao carregar leituras do sensor.') }}
         </div>
 
         <template v-else-if="selectedSensor">

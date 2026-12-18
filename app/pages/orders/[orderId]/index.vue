@@ -1,14 +1,14 @@
 <template>
   <div>
-    <nuxt-link to="/orders">Voltar às Encomendas</nuxt-link>
+    <nuxt-link v-if="isManager || isClient" to="/orders">Voltar às Encomendas</nuxt-link>
     <hr>
 
-    <div v-if="error">
+    <div v-if="error" style="color: #b91c1c;">
       <h2>Erro ao carregar encomenda {{ orderId }}</h2>
-      <pre>{{ error }}</pre>
+      <p>{{ extractApiError(error, 'Não foi possível carregar a encomenda.') }}</p>
     </div>
 
-    <div v-if="order">
+    <div v-else-if="order">
       <h2>Encomenda #{{ order.orderId }}</h2>
       <p><strong>Estado:</strong> {{ order.status }}</p>
       <p v-if="order.client || order.clientName || order.clientId">
@@ -18,17 +18,19 @@
       </p>
 
       <div style="margin: 15px 0;">
-        <button
-            v-if="order.status !== 'delivered'"
-            @click="markOrderDelivered"
-        >
-          Marcar Encomenda como Entregue (EP05)
-        </button>
-        |
-        <nuxt-link :to="`/orders/${order.orderId}/add-volumes`">
-          <button>Adicionar Volumes (EP06)</button>
-        </nuxt-link>
-        |
+        <template v-if="isLogisticsOperator">
+          <button
+              v-if="order.status !== 'delivered'"
+              @click="markOrderDelivered"
+          >
+            Marcar Encomenda como Entregue (EP05)
+          </button>
+          |
+          <nuxt-link :to="`/orders/${order.orderId}/add-volumes`">
+            <button>Adicionar Volumes (EP06)</button>
+          </nuxt-link>
+          |
+        </template>
         <button @click="refresh">Atualizar Dados</button>
       </div>
 
@@ -41,7 +43,7 @@
           <th>Produtos</th>
           <th>Estado</th>
           <th>Sensores</th>
-          <th>Ações</th>
+          <th v-if="isLogisticsOperator">Ações</th>
         </tr>
         </thead>
         <tbody>
@@ -57,7 +59,7 @@
               </li>
             </ul>
           </td>
-          <td>
+          <td v-if="isLogisticsOperator">
             <button
                 v-if="vol.status !== 'delivered'"
                 @click="markVolumeDelivered(vol.volumeId)"
@@ -80,34 +82,28 @@
 </template>
 
 <script setup>
-import { useAuthStore } from "~/stores/auth-store.js"
+import { useAuthStore } from '~/stores/auth-store.js'
+import { useApi } from '~/composables/useApi.js'
 
 const route = useRoute()
-const orderId = route.params.orderId
-const config = useRuntimeConfig()
-const api = config.public.apiBase
+const orderId = computed(() => route.params.orderId)
 
 const authStore = useAuthStore()
-const { token } = storeToRefs(authStore)
+const { isManager, isClient, isLogisticsOperator } = storeToRefs(authStore)
+const { apiFetch, extractApiError } = useApi()
 
 const messages = ref([])
 
-const { data: order, error, refresh } = await useFetch(`${api}/orders/${orderId}`, {
-  headers: computed(() => ({
-    Accept: 'application/json',
-    ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
-  }))
-})
+const { data: order, error, refresh } = await useAsyncData(
+    () => `order-${orderId.value}`,
+    () => apiFetch(`/orders/${orderId.value}`),
+    { watch: [orderId] }
+)
 
 async function markOrderDelivered() {
   try {
-    await $fetch(`${api}/orders/${orderId}/status`, {
+    await apiFetch(`/orders/${orderId.value}/status`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
-      },
       body: { status: 'delivered' },
       onResponse({ request, response, options }) {
         messages.value.unshift({
@@ -127,13 +123,8 @@ async function markOrderDelivered() {
 
 async function markVolumeDelivered(volumeId) {
   try {
-    await $fetch(`${api}/orders/${orderId}/volumes/${volumeId}/status`, {
+    await apiFetch(`/orders/${orderId.value}/volumes/${volumeId}/status`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
-      },
       body: { status: 'delivered' },
       onResponse({ request, response, options }) {
         messages.value.unshift({
