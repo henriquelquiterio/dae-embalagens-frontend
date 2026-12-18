@@ -1,26 +1,26 @@
-
 <script setup>
 import SensorChart from '~/components/SensorChart.vue'
+import { useAuthStore } from '~/stores/auth-store.js'
+import { useApi } from '~/composables/useApi.js'
 
 const route = useRoute()
-const config = useRuntimeConfig()
+const authStore = useAuthStore()
+const { isManager } = storeToRefs(authStore)
+const { apiFetch, extractApiError } = useApi()
 
 const code = computed(() => route.params.code)
 
-const { data: readings, status, error, refresh } = await useFetch(
-    () => `${config.public.apiBase}/sensors/${encodeURIComponent(code.value)}/readings`,
+const { data: readings, status, error, refresh } = await useAsyncData(
+    () => `sensor-readings-${code.value}`,
+    () => apiFetch(`/sensors/${encodeURIComponent(code.value)}/readings`),
     {
-      default: () => []
+      default: () => [],
+      watch: [code]
     }
 )
 
-const lastReading = computed(() => {
-  return readings.value?.[0] ?? null
-})
-
-const totalReadings = computed(() => {
-  return readings.value?.length ?? 0
-})
+const lastReading = computed(() => readings.value?.[0] ?? null)
+const totalReadings = computed(() => readings.value?.length ?? 0)
 
 function formatDate(timestamp) {
   if (!timestamp) return '—'
@@ -45,8 +45,11 @@ function formatReading(reading) {
 <template>
   <main class="container">
 
-    <NuxtLink to="/sensors" class="back-button">
+    <NuxtLink v-if="isManager" to="/sensors" class="back-button">
       ← Voltar aos sensores
+    </NuxtLink>
+    <NuxtLink v-else to="/orders" class="back-button">
+      ← Voltar às encomendas
     </NuxtLink>
 
     <header class="header">
@@ -69,7 +72,7 @@ function formatReading(reading) {
     </p>
 
     <div v-else-if="error" class="error">
-      {{ error.data?.error || error.message }}
+      {{ extractApiError(error, 'Erro ao carregar leituras do sensor.') }}
     </div>
 
     <template v-else>

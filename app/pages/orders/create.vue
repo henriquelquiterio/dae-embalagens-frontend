@@ -1,7 +1,7 @@
 <template>
   <div>
     <h2>Criar Nova Encomenda (EP01)</h2>
-    <nuxt-link to="/orders">Voltar às Encomendas</nuxt-link>
+    <nuxt-link v-if="isManager || isClient" to="/orders">Voltar às Encomendas</nuxt-link>
     <hr>
 
     <form @submit.prevent="createOrder">
@@ -63,12 +63,12 @@
 </template>
 
 <script setup>
-import { useAuthStore } from "~/stores/auth-store.js"
+import { useAuthStore } from '~/stores/auth-store.js'
+import { useApi } from '~/composables/useApi.js'
 
-const config = useRuntimeConfig()
-const api = config.public.apiBase
 const authStore = useAuthStore()
-const { token } = storeToRefs(authStore)
+const { isManager, isClient } = storeToRefs(authStore)
+const { apiFetch } = useApi()
 
 const messages = ref([])
 
@@ -108,7 +108,6 @@ function resetForm() {
   messages.value = []
 }
 
-// Regras de validação (padrão Ficha 6)
 const orderIdError = computed(() => {
   if (orderForm.orderId === null) return null
   if (!orderForm.orderId || orderForm.orderId <= 0) return 'orderId is required and must be positive'
@@ -147,13 +146,8 @@ async function createOrder() {
   }
 
   try {
-    await $fetch(`${api}/orders`, {
+    await apiFetch('/orders', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
-      },
       body: payload,
       onResponse({ request, response, options }) {
         messages.value.unshift({

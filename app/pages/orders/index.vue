@@ -1,7 +1,7 @@
 <template>
   <div>
-    <h2>Gestão de Encomendas</h2>
-    <nuxt-link to="/orders/create">
+    <h2>{{ isClient ? 'Minhas Encomendas' : 'Gestão de Encomendas' }}</h2>
+    <nuxt-link v-if="isLogisticsOperator" to="/orders/create">
       <button>+ Criar Nova Encomenda (EP01)</button>
     </nuxt-link>
     <hr>
@@ -12,7 +12,11 @@
       <button type="submit">Ver Detalhes</button>
     </form>
 
-    <div v-if="orders && orders.length > 0">
+    <div v-if="error" style="color: #b91c1c; margin-top: 12px;">
+      {{ extractApiError(error, 'Erro ao carregar encomendas.') }}
+    </div>
+
+    <div v-else-if="orders && orders.length > 0">
       <hr>
       <h3>Lista de Encomendas</h3>
       <table>
@@ -38,13 +42,13 @@
 </template>
 
 <script setup>
-import { useAuthStore } from "~/stores/auth-store.js"
+import { useAuthStore } from '~/stores/auth-store.js'
+import { useApi } from '~/composables/useApi.js'
 
 const router = useRouter()
-const config = useRuntimeConfig()
-const api = config.public.apiBase
 const authStore = useAuthStore()
-const { token } = storeToRefs(authStore)
+const { isClient, isLogisticsOperator } = storeToRefs(authStore)
+const { apiFetch, extractApiError } = useApi()
 
 const searchOrderId = ref(null)
 
@@ -54,11 +58,9 @@ function goToOrder() {
   }
 }
 
-// Caso tenhas implementado GET /api/orders no backend, carrega a lista; caso contrário, ignora sem quebrar a página
-const { data: orders } = await useFetch(`${api}/orders`, {
-  headers: computed(() => ({
-    Accept: 'application/json',
-    ...(token.value ? { Authorization: `Bearer ${token.value}` } : {})
-  }))
-})
+const { data: orders, error } = await useAsyncData(
+    'orders-list',
+    () => apiFetch('/orders'),
+    { default: () => [] }
+)
 </script>

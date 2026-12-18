@@ -1,6 +1,7 @@
-
 <script setup>
-const config = useRuntimeConfig()
+import { useApi } from '~/composables/useApi.js'
+
+const { apiFetch, extractApiError } = useApi()
 
 const sensorTypes = [
   { type: 'temperature', name: 'Temperatura', icon: '🌡️' },
@@ -11,10 +12,12 @@ const sensorTypes = [
 
 const selectedType = ref('temperature')
 
-const { data: sensors, status, error, refresh } = await useFetch(
-    () => `${config.public.apiBase}/sensors/active/readings/${selectedType.value}`,
+const { data: sensors, status, error, refresh } = await useAsyncData(
+    () => `active-sensors-${selectedType.value}`,
+    () => apiFetch(`/sensors/active/readings/${selectedType.value}`),
     {
-      default: () => []
+      default: () => [],
+      watch: [selectedType]
     }
 )
 
@@ -78,7 +81,7 @@ function formatCoordinate(value) {
 
     <div v-else-if="error" class="error">
       Erro ao consultar os sensores:
-      {{ error.data?.error || error.message }}
+      {{ extractApiError(error, 'Erro ao consultar os sensores.') }}
     </div>
 
     <p v-else-if="!sensors?.length">
